@@ -25,7 +25,7 @@ micro = Microcanon([FFL])
 model = SimpleODEGRN(micro)
 model.build_ode()
 
-y0 = [0.,1.]
+y0 = [.4,.5]
 t_range = linspace(0.0, 100., 100)
 sim = ODESimulation(model, y0, t_range)
 

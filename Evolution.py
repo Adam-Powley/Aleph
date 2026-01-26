@@ -1,28 +1,27 @@
-from random import randint
+from numpy import linspace
+from Agent import TF, Genotype, InjectionSite, Therapeutic
+from Interaction import Hill, HillGate, Injection, TherapyHill, mass_action
+from Network import Gene_Reg_Net, Population, TherapyNet
+from Operator import Clone, Cull, LogicFunction, Mutate
+from Scale import Microcanon
+from Model import GeneticAlgorithm, SimpleODEGRN
+from Simulation import EvoSimulation, ODESimulation
 
+# doesn't optimize fitness as desired
+cell1 = Genotype(4, 3, 4, 1, 2, 2, 101)
 
+rep = Clone(1)
+mut = Mutate(.2)
+fit = LogicFunction()
+sel = Cull(5)
+# fit.fit_geno(cell1, show=True)
+pop = Population([cell1], [rep, mut, fit, sel])
+ga = GeneticAlgorithm(pop)
 
-class Evolution():
-    def __init__(self, duplicate_rate, remove_rate, param_drift_rate):
-        self.duplicate_rate = duplicate_rate
-        self.remove_rate = remove_rate
-        self.param_drift_rate = param_drift_rate
-        self.randy = randint()
+t_range = linspace(0, 100, 10)
+evo = EvoSimulation(ga, 0, t_range)
+evo.run_sim()
+print(evo.data['fit'][:][-1])
 
-    def set_param_range(self, param_range):
-        self.param_range = param_range
+fit.fit_geno(evo.data['y'][-1][0], show=True)
 
-    def duplicate(self, network):
-        network.clone_agent(self.randy % network.get_volume())
-
-    def remove_agent(self, network):
-        network.remove_agent(self.randy % network.get_volume())
-
-    def remove_interaction(self, network):
-        network.remove_interaction(self.randy % network.get_volume())
-
-    def param_drift(self, network):
-        network.drift_params(self.randy % network.get_volume(), )
-
-    def evolve(self, model, fitness):
-        print('evolve')

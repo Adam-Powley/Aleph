@@ -1,4 +1,5 @@
 import math
+import random
 import numpy as np
 
 from Agent import Therapeutic
@@ -22,20 +23,11 @@ class SimpleODEGRN(Model):
         def func(y, t):
             out = np.zeros(self.system.volume)
             for interaction in self.system.get_interactions():
-                # if interaction.int_type == 4:
-                #     out[interaction.get_output().scale_index] += interaction.calculate(y[interaction.get_output().scale_index], t)
-                if interaction.int_type == 2 or interaction.int_type == 5:
-                    change = interaction.calculate(y[interaction.get_input().scale_index]) # + interaction.get_output().decay_rate * y[interaction.get_output().scale_index]
-                    out[interaction.get_output().scale_index] += change
-                    
-                if interaction.int_type == 3:
-                    inputs = []
-                    for input in interaction.get_inputs():
-                        inputs.append(input.scale_index)
-                    y_in = y[inputs]
-                    out[interaction.get_output().scale_index] += interaction.calculate(y_in)
-                if interaction.int_type == 1:
-                     out[interaction.get_output().scale_index] += interaction.calculate(y[interaction.get_input().scale_index])
+                inputs = [ins.scale_index for ins in interaction.get_inputs()]
+                outputs = [outs.scale_index for outs in interaction.get_outputs()]
+                out[outputs] += interaction.calculate(y[inputs])
+                
+
             for i in range(self.system.volume):
                  if self.system.agents[i].decays:
                     out[i] -= self.system.agents[i].decay_rate * y[i]
@@ -43,8 +35,73 @@ class SimpleODEGRN(Model):
                      
         self.ode = func
     
+    
     def add_agent(self, agent, scale_id):
          self.scales[scale_id].add_agent(agent)
+
+class ChemicalKinetics(Model):
+    def __init__(self, scale):
+          super().__init__([scale])
+          self.system = scale
+          self.ode = None
+
+    def build_ode(self):
+        def func(y, t):
+            out = np.zeros(self.system.volume)
+            for interaction in self.system.get_interactions():
+                inputs = [ins.scale_index for ins in interaction.get_inputs()]
+                outputs = [outs.scale_index for outs in interaction.get_outputs()]
+                if np.any(y[inputs] <= 0):
+                     continue
+                out[outputs] += interaction.calculate(y[inputs])
+            return out
+                     
+        self.ode = func
+    
+    
+    def add_agent(self, agent, scale_id):
+         self.scales[scale_id].add_agent(agent)
+
+class SSA(Model):
+    def __init__(self, scale):
+          super().__init__([scale])
+          self.system = scale
+          self.ssa = None
+    
+    def aamu(self, y):
+        amu = []
+        a = 0
+        for interaction in self.system.get_interactions():
+            inputs = [ins.scale_index for ins in interaction.get_inputs()]
+            ai = interaction.propensity(y[inputs])
+            amu.append(ai)
+            a += ai
+        return a, amu
+
+    def build_ssa(self):
+        def ssa(y, t, aamu):
+            a, amu = aamu
+            if a == 0:
+                return (y, t + 1, aamu)
+            r1 = random.uniform(0, 1)
+            r2 = random.uniform(0, 1)
+            tau = (1 / a) * math.log(1 / r1)
+
+            sum = amu[0]
+            i = 0
+            while sum < a * r2:
+                i += 1
+                sum += amu[i]
+            mu = i
+                 
+            out = np.zeros(self.system.volume)
+            interaction = self.system.interactions[mu]
+            inputs = [ins.scale_index for ins in interaction.get_inputs()]
+            outputs = [outs.scale_index for outs in interaction.get_outputs()]
+            out[outputs] = self.system.interactions[mu].calculate_stoch(y[inputs])
+            return (y + out, t + tau, self.aamu(y + out))
+        
+        self.ssa = ssa
 
 class GeneticAlgorithm(Model):
     def __init__(self, pop):

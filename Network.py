@@ -1,6 +1,6 @@
 import numpy as np
 
-from Interaction import HillGate
+from Interaction import HillGate, Signal, TherapyHill
 import type_info
 
 class Network:
@@ -77,12 +77,34 @@ class Gene_Reg_Net(Network):
         super().__init__(agents, interactions)
         for i in range(self.volume):
             self.agents[i].net_index = i
-            self.agents[i].set_name(type_info.default_names['generic'][i])
+            if self.agents[i].get_name() == 'unnamed':
+                self.agents[i].set_name(type_info.default_names['generic'][i])
         for int in interactions:
-            if int.get_input():
-                int.get_input().add_outgoing(int)
-            if int.get_output():
-                int.agents[int.output].add_incoming(int)
+            if not isinstance(int, Signal):
+                for input in int.get_inputs():
+                    input.add_outgoing(int)
+            if not isinstance(int, TherapyHill):
+                for output in int.get_outputs():
+                    output.add_incoming(int)
+
+    def agent_build(self):
+        adjacency_mat = np.zeros([self.volume, self.volume])
+        for i in range(self.volume):
+            for interaction in self.agents[i].get_outgoing():
+                if interaction.get_order() == 2:
+                    adjacency_mat[i,interaction.get_output().net_index] = interaction.weight
+                else:
+                    for int in interaction.interactions:
+                        adjacency_mat[i,int.get_output().net_index] = int.weight
+        self.adjacency_mat = adjacency_mat
+
+class ChemicalNet(Network):
+    def __init__(self, agents = [], interactions = []):
+        super().__init__(agents, interactions)
+        for i in range(self.volume):
+            self.agents[i].net_index = i
+            if self.agents[i].get_name() == 'unnamed':
+                self.agents[i].set_name(type_info.default_names['generic'][i])
 
     def agent_build(self):
         adjacency_mat = np.zeros([self.volume, self.volume])

@@ -5,7 +5,7 @@ import matplotlib.patches as patches
 import matplotlib.animation as animation
 import numpy as np
 
-class BaseSimulation:
+class Simulation:
     def run_sim(self):
         raise NotImplementedError
 
@@ -18,7 +18,7 @@ class BaseSimulation:
         raise NotImplementedError
 
 
-class ODESimulation:
+class ODESimulation(Simulation):
     def __init__(self, model = None, y0 = None, t_range = None):
         self.model = model
         self.t_range = t_range
@@ -50,8 +50,71 @@ class ODESimulation:
     
     def get_results(self):
         return self.data[0]
+    
+class MonteCarloSimulation(Simulation):
+    def __init__(self, model = None, y0 = None, t_range = None):
+        self.model = model
+        self.t_range = t_range
+        self.y0 = y0
+        self.aamu0 = self.model.aamu(self.y0)
+        self.data = None
 
-class EvoSimulation:
+    def run_sim(self):
+        t = self.t_range[0]
+        y = self.y0
+        data = [y]
+        time = [t]
+        aamu = self.aamu0
+        step = self.model.ssa
+        while t < self.t_range[-1]:            
+            y, t, aamu = step(y, t, aamu)
+            time.append(t)
+            data.append(y)
+        self.t_range = time
+        self.data = np.array(data)
+
+
+    def get_time(self):
+        return self.t_range
+    
+    def get_results(self):
+        return self.data
+    
+class MonteCarloSimulationProb(Simulation):
+    def __init__(self, model = None, y0 = None, t_range = None, N = None):
+        self.model = model
+        self.t_range = t_range
+        self.y0 = y0
+        self.aamu0 = self.model.aamu(self.y0)
+        self.data = None
+        self.N = N
+
+    def run_sim(self):
+        data = []
+        time = []
+        for i in range(self.N):
+            t = self.t_range[0]
+            y = self.y0
+            data.append(y)
+            time.append(t)
+            aamu = self.aamu0
+            step = self.model.ssa
+            while t < self.t_range[-1]:            
+                y, t, aamu = step(y, t, aamu)
+                time.append(t)
+                data.append(y)
+        self.t_range = time
+        self.data = np.array(data)
+        
+
+
+    def get_time(self):
+        return self.t_range
+    
+    def get_results(self):
+        return self.data
+
+class EvoSimulation(Simulation):
     def __init__(self, model = None, y0 = None, t_range = None):
         self.model = model
         self.t_range = t_range

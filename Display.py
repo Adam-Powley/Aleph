@@ -10,6 +10,7 @@ from PyQt5.QtWidgets import (
 from PyQt5.QtCore import Qt
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
+from matplotlib.patches import RegularPolygon
 
 # Project imports (replace with actual paths)
 from Interaction import Hill, HillGate, Interaction
@@ -158,6 +159,10 @@ class NetworkDisplay(QWidget):
 
         self.slider.valueChanged.connect(self.draw_networks)
         self.canvas.mpl_connect('button_press_event', self.on_click)
+        self.interaction_positions = {}
+        self.interaction_info = {}
+        self.current_selected_interaction = None
+
 
         # ---------------- Initial value editor ----------------
         self.initial_values = {}
@@ -168,6 +173,44 @@ class NetworkDisplay(QWidget):
                 self.initial_values[agent.get_name()] = getattr(agent, 'value', 0.0)
 
         self.draw_networks()
+    
+    def display_interaction_parameters(self, inter):
+        self.add_interaction_btn.setVisible(False)
+        self.delete_interaction_btn.setVisible(True)
+        self.interaction_links.clear()
+
+        text = "<b>Interaction Parameters:</b><br>"
+        text += f"<i>Type:</i> {inter.__class__.__name__}<br><br>"
+
+        inputs = self._get_interaction_inputs(inter)
+        outputs = self._get_interaction_outputs(inter)
+
+        text += "<i>Inputs:</i><br>"
+        if inputs:
+            for a in inputs:
+                text += f"&nbsp;&nbsp;{a.get_name()}<br>"
+        else:
+            text += "&nbsp;&nbsp;(none)<br>"
+
+        text += "<br><i>Outputs:</i><br>"
+        if outputs:
+            for a in outputs:
+                text += f"&nbsp;&nbsp;{a.get_name()}<br>"
+        else:
+            text += "&nbsp;&nbsp;(none)<br>"
+
+        text += "<br>"
+
+        for key, val in inter.get_params().items():
+            link_id = f"param:{id(inter)}:{key}"
+            self.interaction_links[link_id] = {
+                "type": "param",
+                "interaction": inter,
+                "param": key
+            }
+            text += f'<a href="{link_id}">{key}</a>: {val}<br>'
+
+        self.agent_info_box.setHtml(text)
 
     # -------------------- Sync edited scale to simulation --------------------
     def sync_simulation(self):
@@ -193,6 +236,19 @@ class NetworkDisplay(QWidget):
         if hasattr(s, "get_networks"):
             return s.get_networks()
         return [s]
+    
+    def _get_interaction_inputs(self, inter):
+        if hasattr(inter, "get_inputs"):
+            return inter.get_inputs() or []
+        inp = inter.get_input() if hasattr(inter, "get_input") else None
+        return [inp] if inp else []
+
+    def _get_interaction_outputs(self, inter):
+        if hasattr(inter, "get_outputs"):
+            return inter.get_outputs() or []
+        out = inter.get_output() if hasattr(inter, "get_output") else None
+        return [out] if out else []
+
 
     def draw_networks(self):
         self.figure.clear()
@@ -216,7 +272,6 @@ class NetworkDisplay(QWidget):
                     network_radius * np.sin(2 * np.pi * i / num_networks))
                 for i in range(num_networks)
             }
-
         # Draw nodes
         for net_idx, network in enumerate(networks):
             try:
@@ -238,54 +293,100 @@ class NetworkDisplay(QWidget):
                 agent_name = agent.get_name() if agent else f"{net_idx}:{node_idx}"
                 ax.add_patch(Circle((x, y), self.circle_radius, color="lightgreen", ec="black"))
                 ax.text(x, y, agent_name, ha="center", va="center", fontsize=8)
+            
+        # -------------------- Draw interaction nodes + edges --------------------
+        self.interaction_positions.clear()
+        self.interaction_info.clear()
 
-        # Draw edges
         for net_idx, network in enumerate(networks):
             try:
                 interactions = network.get_interactions()
             except Exception:
-                interactions = []
-            for inter in interactions:
-                input_node = inter.get_input() if hasattr(inter, "get_input") else None
-                output_node = inter.get_output() if hasattr(inter, "get_output") else None
-                in_key = (input_node.net_id, input_node.net_index) if input_node else None
-                out_key = (output_node.net_id, output_node.net_index) if output_node else None
-                if out_key not in self.node_positions:
-                    continue
-                if in_key is not None and in_key not in self.node_positions:
-                    continue
-                x2, y2 = self.node_positions[out_key]
-                x1, y1 = self.node_positions[in_key] if in_key else (x2, y2)
-                dx, dy = x2 - x1, y2 - y1
-                dist = np.hypot(dx, dy)
-                style = self.arrow_styles.get(inter.get_hill_type() if hasattr(inter, "get_hill_type") else None, {
-                    "color": "gray", "linestyle": "solid", "arrowstyle": "->"
-                })
+                continue
 
-                if dist == 0:
-                    loop = FancyArrowPatch(
-                        (x1 + 0.5, y1 + 0.3), (x1 - 0.5, y1 + 0.3),
-                        connectionstyle="arc3,rad=1.5",
-                        arrowstyle=style["arrowstyle"],
-                        mutation_scale=15,
-                        color=style["color"],
-                        lw=1.5,
-                        linestyle=style["linestyle"]
-                    )
-                    ax.add_patch(loop)
-                    self.edge_positions[(x1 + 0.5, y1 + 0.3)] = inter
+            for inter in interactions:
+                inputs = self._get_interaction_inputs(inter)
+                outputs = self._get_interaction_outputs(inter)
+
+                # Collect all connected agent positions
+                pts = []
+                for agent in inputs + outputs:
+                    key = (agent.net_id, agent.net_index)
+                    if key in self.node_positions:
+                        pts.append(self.node_positions[key])
+
+                if not pts:
                     continue
-                dx *= self.circle_radius / dist
-                dy *= self.circle_radius / dist
-                x1p, y1p = x1 + dx, y1 + dy
-                x2p, y2p = x2 - dx, y2 - dy
-                ax.annotate("", xy=(x2p, y2p), xytext=(x1p, y1p),
-                            arrowprops=dict(
-                                arrowstyle=style["arrowstyle"],
-                                color=style["color"],
-                                lw=1.5,
-                                linestyle=style["linestyle"]
-                            ))
+
+
+                # Centroid
+                xs, ys = zip(*pts)
+                cx, cy = sum(xs) / len(xs), sum(ys) / len(ys)
+
+                # Radial offset inward
+                r = np.hypot(cx, cy) or 1
+                cx -= 0.8 * cx / r
+                cy -= 0.8 * cy / r
+
+
+                self.interaction_positions[id(inter)] = (cx, cy)
+                self.interaction_info[(cx, cy)] = inter
+
+                # Draw interaction node (diamond)
+                ax.add_patch(
+                    RegularPolygon(
+                        (cx, cy),
+                        numVertices=4,
+                        radius=0.45,
+                        orientation=np.pi / 4,
+                        facecolor="lightblue",
+                        edgecolor="black",
+                        lw=1.2
+                    )
+                )
+
+                ax.text(cx, cy, inter.__class__.__name__,
+                        fontsize=6, ha="center", va="center")
+
+                style = self.arrow_styles.get(
+                    inter.get_hill_type() if hasattr(inter, "get_hill_type") else None,
+                    {"color": "gray", "linestyle": "solid", "arrowstyle": "->"}
+                )
+
+                # Draw input arrows: agent -> interaction
+                for agent in inputs:
+                    key = (agent.net_id, agent.net_index)
+                    if key not in self.node_positions:
+                        continue
+                    ax.annotate(
+                        "",
+                        xy=(cx, cy),
+                        xytext=self.node_positions[key],
+                        arrowprops=dict(
+                            arrowstyle="->",
+                            lw=1.0,
+                            color=style["color"],
+                            linestyle=style["linestyle"]
+                        )
+                    )
+
+                # Draw output arrows: interaction -> agent
+                for agent in outputs:
+                    key = (agent.net_id, agent.net_index)
+                    if key not in self.node_positions:
+                        continue
+                    ax.annotate(
+                        "",
+                        xy=self.node_positions[key],
+                        xytext=(cx, cy),
+                        arrowprops=dict(
+                            arrowstyle=style["arrowstyle"],
+                            lw=1.6,
+                            color=style["color"],
+                            linestyle=style["linestyle"]
+                        )
+                    )
+
 
         ax.set_xlim(-10, 10)
         ax.set_ylim(-10, 10)
@@ -293,6 +394,7 @@ class NetworkDisplay(QWidget):
 
     # -------------------- Node click --------------------
     def on_click(self, event):
+        # -------------------- Interaction click --------------------
         if not event.inaxes:
             return
         x_click, y_click = event.xdata, event.ydata
@@ -308,6 +410,14 @@ class NetworkDisplay(QWidget):
         self.delete_interaction_btn.setVisible(False)
         if clicked_agent:
             self.display_parameters(clicked_agent)
+        for (x, y), inter in self.interaction_info.items():
+            if np.hypot(x - x_click, y - y_click) < 0.45:
+                self.current_selected_interaction = inter
+                self.current_target = None
+                self.delete_interaction_btn.setVisible(True)
+                self.display_interaction_parameters(inter)
+                return
+
 
     # -------------------- Display agent + interactions --------------------
     def display_parameters(self, agent):
@@ -337,20 +447,33 @@ class NetworkDisplay(QWidget):
                 unique_interactions.append(inter)
 
         for inter in unique_interactions:
-            input_node = inter.get_input()
-            output_node = inter.get_output()
-            from_name = input_node.get_name() if input_node else "S"
-            to_name = output_node.get_name() if output_node else "?"
-            link_from = f"from:{id(inter)}"
-            link_to = f"to:{id(inter)}"
-            self.interaction_links[link_from] = {'type': 'from', 'interaction': inter}
-            self.interaction_links[link_to] = {'type': 'to', 'interaction': inter}
-            text += f'From: <a href="{link_from}">{from_name}</a> → To: <a href="{link_to}">{to_name}</a><br>'
+            inputs = self._get_interaction_inputs(inter)
+            outputs = self._get_interaction_outputs(inter)
+
+            text += "<b>Interaction:</b><br>"
+
+            # Inputs
+            text += "&nbsp;&nbsp;<i>Inputs:</i><br>"
+            for a in inputs:
+                text += f"&nbsp;&nbsp;&nbsp;&nbsp;{a.get_name()}<br>"
+
+            # Outputs
+            text += "&nbsp;&nbsp;<i>Outputs:</i><br>"
+            for a in outputs:
+                text += f"&nbsp;&nbsp;&nbsp;&nbsp;{a.get_name()}<br>"
+
+            # Parameters
             for key, val in inter.get_params().items():
                 link_id = f"param:{id(inter)}:{key}"
-                self.interaction_links[link_id] = {'type': 'param', 'interaction': inter, 'param': key}
+                self.interaction_links[link_id] = {
+                    "type": "param",
+                    "interaction": inter,
+                    "param": key
+                }
                 text += f'&nbsp;&nbsp;<a href="{link_id}">{key}</a>: {val}<br>'
+
             text += "<br>"
+
 
         self.agent_info_box.setHtml(text)
 
@@ -396,34 +519,34 @@ class NetworkDisplay(QWidget):
         self.current_selected_interaction = inter
         self.delete_interaction_btn.setVisible(True)
 
-        if kind in ('from', 'to'):
-            agent_names = []
-            for net in self._get_networks():
-                try:
-                    for i in range(net.get_volume()):
-                        agent_names.append(net.get_agent(i).get_name())
-                except Exception:
-                    continue
+        # if kind in ('from', 'to'):
+        #     agent_names = []
+        #     for net in self._get_networks():
+        #         try:
+        #             for i in range(net.get_volume()):
+        #                 agent_names.append(net.get_agent(i).get_name())
+        #         except Exception:
+        #             continue
 
-            current_name = inter.get_input().get_name() if kind=='from' and inter.get_input() else inter.get_output().get_name() if kind=='to' and inter.get_output() else "?"
-            def on_change(pname, val):
-                for info_item in self.node_info.values():
-                    if info_item['agent'].get_name() == val:
-                        if kind=='from':
-                            inter.set_input(info_item['agent'])                             
-                            for interaction in self.scale.interactions:
-                                if isinstance(interaction, HillGate) and inter in interaction.interactions:
-                                    interaction.set_up(interaction.interactions)
-                        else: inter.set_output(info_item['agent'])
+        #     current_name = inter.get_input().get_name() if kind=='from' and inter.get_input() else inter.get_output().get_name() if kind=='to' and inter.get_output() else "?"
+        #     def on_change(pname, val):
+        #         for info_item in self.node_info.values():
+        #             if info_item['agent'].get_name() == val:
+        #                 if kind=='from':
+        #                     inter.set_input(info_item['agent'])                             
+        #                     for interaction in self.scale.interactions:
+        #                         if isinstance(interaction, HillGate) and inter in interaction.interactions:
+        #                             interaction.set_up(interaction.interactions)
+        #                 else: inter.set_output(info_item['agent'])
                         
-                        self.sync_simulation()
-                        self.draw_networks()
-                        print('helloo?')
-                        self.display_parameters(self.current_target)
-                        return
-            dlg = ParamDropdownDialog("From" if kind=='from' else "To", current_name, agent_names, on_change)
-            dlg.exec_()
-            return
+        #                 self.sync_simulation()
+        #                 self.draw_networks()
+        #                 print('helloo?')
+        #                 self.display_parameters(self.current_target)
+        #                 return
+        #     dlg = ParamDropdownDialog("From" if kind=='from' else "To", current_name, agent_names, on_change)
+        #     dlg.exec_()
+        #     return
         
         if kind=='param':
             param = info.get('param')
@@ -578,7 +701,7 @@ class Display(QMainWindow):
             label = legend_labels[0] if legend_labels else "var0"
             self.sim_ax.plot(t, y, label=label)
         elif y.ndim == 2:
-            for i in range(y.shape[1]):
+            for i in range(len(y[0])):
                 label = legend_labels[i] if i < len(legend_labels) else f"var{i}"
                 self.sim_ax.plot(t, y[:, i], label=label)
         else:

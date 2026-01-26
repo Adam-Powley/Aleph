@@ -8,7 +8,7 @@ import type_info
 
 
 class Agent():
-    def __init__(self, name='undefined', scale_id = None, net_id = None, scale_index = None, net_index = None, decays = True, agent_type = 0):
+    def __init__(self, name='unnamed', scale_id = None, net_id = None, scale_index = None, net_index = None, decays = True, agent_type = 0):
         self.name = name
         self.net_id = net_id
         self.scale_id = scale_id
@@ -81,7 +81,7 @@ class Agent():
             self.outgoing.append(interaction)
 
 class Molecule(Agent):
-    def __init__(self, name = 'unnamed molecule', interactions = [], scale_id = None, net_id = None, scale_index = None, net_index = None):
+    def __init__(self, name = 'unnamed', interactions = [], scale_id = None, net_id = None, scale_index = None, net_index = None):
         super().__init__(name, scale_id, net_id, scale_index, net_index, False, 2)
         self.default_param_range = {None}
     
@@ -89,7 +89,7 @@ class Molecule(Agent):
         return {}
 
 class TF(Agent):
-    def __init__(self, name = "unnamed tf", interactions = [], scale_id = None, net_id = None, scale_index = None, net_index = None, max_rate = 0.1, decay_rate = .2, params = {}):
+    def __init__(self, name = "unnamed", interactions = [], scale_id = None, net_id = None, scale_index = None, net_index = None, max_rate = 0.1, decay_rate = .2, params = {}):
         super().__init__(name, scale_id, net_id, scale_index, net_index, True, 0)
         if params:
             self.max_rate = params['max_rate']
@@ -126,13 +126,13 @@ class TF(Agent):
     
 
 class Therapeutic(Agent):
-    def __init__(self, name = "unnamed therapeutic", scale_id = None, net_id = None, scale_index = None):
+    def __init__(self, name = "unnamed", scale_id = None, net_id = None, scale_index = None):
         super().__init__(scale_id = None, net_id = None, scale_index = None, net_index = None, decays = False)
 
     def get_params(self):
         return {'None': 'yet'}
 class InjectionSite(Agent):
-    def __init__(self, name = "injection site", scale_id = None, net_id = None, scale_index = None):
+    def __init__(self, name = "unnamed", scale_id = None, net_id = None, scale_index = None):
         super().__init__(scale_id = None, net_id = None, scale_index = None, net_index = None, decays= False)
 
 class Gstring:

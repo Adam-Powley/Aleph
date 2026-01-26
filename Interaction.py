@@ -1,5 +1,7 @@
 from math import exp
 
+import numpy
+
 class Interaction():
     def __init__(self, agents = None, directed = True, int_type = 0):
         self.agents = agents
@@ -80,7 +82,6 @@ class Interaction():
             self.agents[self.output].remove_interaction(self)
             self.agents[self.input].remove_interaction(self)
             self.order = 0
-        
 
 
 class DirectedEdge(Interaction):
@@ -90,15 +91,13 @@ class DirectedEdge(Interaction):
     
     def set_input(self, new_agent):
         # Remove from old inpu
-        print(self.agents)
         if self.inputs:
             self.agents[self.input].remove_interaction(self)
-        print(self.agents)
         # Set new input
         self.agents[self.input] = new_agent
         if new_agent:
             new_agent.add_outgoing(self)
-        print(self.agents)
+
 
     def set_output(self, new_agent):
         # Remove from old output
@@ -110,6 +109,69 @@ class DirectedEdge(Interaction):
         if new_agent:
             new_agent.add_incoming(self)
 
+class ChemicalRxn(Interaction):
+    def __init__(self, inputs, outputs, rxn_const, stoic):
+        agents = []
+        for i in inputs + outputs:
+            if i not in agents:
+                agents.append(i)
+        ins = []
+        outs = []
+        prods = []
+        for input in inputs:
+            ins.append(agents.index(input))
+            outs.append(agents.index(input))
+        for output in outputs:
+            index = agents.index(output)
+            prods.append(index)
+            if index not in outs:
+                outs.append(index)
+
+        super().__init__(agents, directed = False, int_type = 5)
+        self.inputs = ins
+        self.outputs = outs
+        self.rxn_rate = rxn_const
+        self.stoic = stoic
+        self.default_param_range = {'rate': [i/100 for i in range(10000)],
+                                    'stoiciometry': []}
+        self.products = prods
+    
+    def propensity(self, ligands):
+        term = 1
+        for i in range(len(self.inputs)):
+            for j in range(self.stoic[i]):
+                term *= (ligands[i] - j ) / (j + 1)
+
+        rate = self.rxn_rate * term
+        return rate
+    
+    def calculate_stoch(self, ligands):
+        output = numpy.zeros(self.order)
+        for i in range(len(self.inputs)):
+            output[self.inputs[i]] -= self.stoic[i]
+        for i in range(len(self.products)):
+            output[self.products[i]] += self.stoic[i + len(self.inputs)]
+        return output
+    
+    def calculate(self, ligands):
+        output = numpy.zeros(self.order)
+        rate = self.propensity(ligands)
+        for i in range(len(self.inputs)):
+            output[self.inputs[i]] -= self.stoic[i] * rate
+        for i in range(len(self.products)):
+            output[self.products[i]] += self.stoic[i + len(self.inputs)] * rate
+        return output
+
+    def get_params(self):
+        return {'rate': self.rxn_rate,
+                'stoiciometry': self.stoic}
+    
+    def get_default_range(self):
+        return self.default_param_range
+    
+    def set_params(self, params):
+        self.rxn_rate = params['rate']
+        self.stoic = params['stoiciometry']
 class Hill(DirectedEdge):
     def __init__(self, input, output, bind_const = 100, n_coef = 1, suf_nec_inh = 0, params = {}):
         super().__init__(input, output, weight = bind_const, int_type = 2)

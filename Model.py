@@ -113,10 +113,22 @@ class GeneticAlgorithm(Model):
             y = operator.transform(y)
         return y
 
-
-
-
-
-
-                        
-             
+class GeneIslandsAlg(Model):
+    def __init__(self, evo_scale):
+          super().__init__([evo_scale.networks])
+          self.system = evo_scale
+          self.island_structure = [[i, i + evo_scale.networks[i].volume] for i in range(len(evo_scale.networks))]
+    
+    def evolve(self, yin, tin):
+        y = yin
+        t = tin
+        for i, j in self.island_structure:
+            for operator in self.system.subpop_inters:
+                y[i:j] = operator.transform(y[i:j])
+        for interaction in self.system.island_inters:
+            input_range = self.island_structure[interaction.get_input().scale_index]
+            output_range = self.island_structure[interaction.get_output().scale_index]
+            pop1 = y[input_range[0]: input_range[1]]
+            pop2 = y[output_range[0]: output_range[1]]
+            y[input_range[0]: input_range[1]], y[output_range[0]: output_range[1]] = interaction.calculate(pop1, pop2, t)
+        return y

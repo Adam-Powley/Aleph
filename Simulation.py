@@ -140,6 +140,7 @@ class EvoSimulation(Simulation):
         y = self.y0
         
         for t in self.t_range:
+            print(t)
             y = self.model.evolve(y, t)
             data['t'].append(t)
             data['y'].append(y)

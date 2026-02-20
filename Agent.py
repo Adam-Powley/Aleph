@@ -285,21 +285,25 @@ class Genotype(Agent):
         self.encode_agents()
 
     # generator for random initialization
-    def __init__(self, gene_volume=0, max_in=0, max_out=0, agent_types = 1, interaction_types = 2, signal_vol = 3, seed = None, network=None):
+    def __init__(self, gene_volume=0, max_in=0, max_out=0, agent_types = 1, interaction_types = 2, signal_vol = 3, target_vol = 1, max_volume = 10, seed = None, network=None):
         if network:
             self.from_net_construct(network, max_in=max_in, max_out=max_out, agent_types=agent_types, interaction_types=interaction_types, signal_vol=signal_vol)
         else:
             self.gene_volume = gene_volume
+            self.max_volume = max_volume
             self.max_in = max_in
             self.max_out = max_out
             self.agent_types = agent_types
             self.interaction_types = interaction_types
             self.signal_vol = signal_vol
+            self.signal_genes = range(0,self.signal_vol)
+            self.target_vol = target_vol
+            self.target_genes = range(self.signal_vol, self.signal_vol + self.target_vol)
             self.fitness = 0
             self.agent_space = type_info.agent_ranges[agent_types]
             self.interaction_space = type_info.interaction_ranges[interaction_types]
             self.agent_param_vol = len(self.agent_space)
-            self.max_terminal = self.next_power_of_2(gene_volume * max_in)
+            self.max_terminal = self.next_power_of_2(max_volume * max_in)
             self.terminal_volume = 0
             self.int_param_vol = len(self.interaction_space)
             self.terminal_to_agents = [[] for i in range(self.max_terminal)]
@@ -362,7 +366,7 @@ class Genotype(Agent):
     def initialize(self, seed=None, gstrings=None):
         if gstrings:
             for i in range(self.gene_volume):
-                self.gene_strings[i].set_string(gstrings[i].get_string())
+                self.gene_strings[i].set_string(np.copy(gstrings[i].get_string()))
         else:
             if seed is not None:
                 np.random.seed(seed)
@@ -391,7 +395,7 @@ class Genotype(Agent):
 
     
     def get_string(self):
-        string = ''.join([gene.get_string() for gene in self.gene_strings])
+        string = np.concat([gene.get_string() for gene in self.gene_strings])
         self.string = string
         return self.string
     
@@ -495,9 +499,31 @@ class Genotype(Agent):
         mutations['gene_params'] = gene_params
         self.gene_strings[index].mutate(mutations)
     
-    def mutate_genome(self, mutation_rate):
+    def duplicate_gene(self, index, rate):
+        if self.gene_volume == self.max_volume:
+            return
+        if random() < rate:
+            self.gene_volume += 1
+            new_gene = Gstring(self.gene_structure, self.max_out)
+            new_gene.set_string(np.copy(self.gene_strings[index].get_string()))
+            self.gene_strings.append(new_gene)
+    
+    def delete_gene(self, index, rate):
+        if index >= self.gene_volume:
+            return
+        if random() < rate:
+            self.gene_volume -= 1
+            del self.gene_strings[index]
+
+    
+    def mutate_genome(self, mutation_rate, dup_rate, del_rate):
         for i in range(self.gene_volume):
             self.mutate_gene(i, mutation_rate)
+        for i in range(self.gene_volume):
+            self.duplicate_gene(i, dup_rate)
+        for i in range(self.gene_volume):
+            if self.gene_volume > self.signal_vol + self.target_vol:
+                self.delete_gene(i, del_rate)
         return self
 
     def random_agent_param(self, param):
@@ -521,8 +547,8 @@ class Genotype(Agent):
     def set_gene(self, gene, index):
         self.gene_strings[index] = gene
     
-    def get_N(self):
-        return self.N
+    def get_volume(self):
+        return self.gene_volume
     
     def next_power_of_2(self, x):
         return 1 if x == 0 else 2**math.ceil(math.log2(x))

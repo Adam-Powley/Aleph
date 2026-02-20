@@ -1,3 +1,4 @@
+from string import printable
 import numpy as np
 
 from Interaction import HillGate, Signal, TherapyHill
@@ -10,6 +11,7 @@ class Network:
         self.volume = len(self.agents)
         if interactions:
             self.interaction_volume = len(self.interactions)
+        self.scale_index = None
 
     def get_volume(self):
         return self.volume
@@ -78,7 +80,7 @@ class Gene_Reg_Net(Network):
         for i in range(self.volume):
             self.agents[i].net_index = i
             if self.agents[i].get_name() == 'unnamed':
-                self.agents[i].set_name(type_info.default_names['generic'][i])
+                self.agents[i].set_name(printable[i])
         for int in interactions:
             if not isinstance(int, Signal):
                 for input in int.get_inputs():
@@ -128,4 +130,16 @@ class TherapyNet(Network):
 class Population(Network):
     def __init__(self, members = [], operators = []):
         super().__init__(members, operators)
+
+
+class TissueGrid(Network):
+    def __init__(self, cells = None, grid_dimensions = None, diffusion_constant = .1):
+        self.grid_dimensions = grid_dimensions
+        if len(cells) != grid_dimensions[0] * grid_dimensions[1]:
+            raise ValueError("quantity of cells must mach area of grid")
+        
+        gradient_x = [1. - .1* i for i in range(grid_dimensions[0])]
+        gradient_x = [1. - .1* j for j in range(grid_dimensions[1])]
+                
+        super().__init__(cells, None)
 

@@ -37,22 +37,10 @@ class Scale:
         for inter in self.interactions:
             if isinstance(inter, TherapyHill):
                 inter.set_output(self.agents[inter.output_index])
-                self.agents[inter.output_index].add_incoming(inter)      
-        # for i in range(self.volume):
-        #     self.agents[i].scale_index = i
-        for agent in self.agents:
-            if agent.get_in_degree() > 1:
-                incoming = agent.get_incoming() 
-                hills = [] 
-                for inter in incoming:
-                    if isinstance(inter, Hill):
-                        hills.append(inter)
-                if len(hills) > 1:
-                    comp = HillGate(hills)
-                    self.add_interaction(comp)
-                    for inc in hills:
-                        if inc in self.interactions:
-                            self.interactions.remove(inc)
+                self.agents[inter.output_index].add_incoming(inter)
+        
+        for i in range(len(self.networks)):
+            self.networks[i].scale_index = i 
     
     def add_agent(self, agent):
         agent.scale_index = self.volume
@@ -113,7 +101,26 @@ class Scale:
 class Microcanon(Scale):
     def __init__(self, networks = None, dt = 1, system = 0, environment_net = None, therapeutics_net = None):
         super().__init__(dt, networks, system, environment_net, therapeutics_net)
+        for agent in self.agents:
+            if agent.get_in_degree() > 1:
+                incoming = agent.get_incoming() 
+                hills = [] 
+                for inter in incoming:
+                    if isinstance(inter, Hill):
+                        hills.append(inter)
+                if len(hills) > 1:
+                    comp = HillGate(hills)
+                    self.add_interaction(comp)
+                    for inc in hills:
+                        if inc in self.interactions:
+                            self.interactions.remove(inc)
 
 class Evolutionary(Scale):
+    def __init__(self, nets, island_inters):
+        super().__init__(networks = nets)
+        self.island_inters = island_inters
+        self.subpop_inters = nets[0].get_interactions()
+
+class Tissue(Scale):
     def __init__(self, networks):
         super().__init__(networks)

@@ -1,4 +1,5 @@
 from math import exp
+from random import randint
 
 import numpy
 
@@ -327,7 +328,13 @@ class HillGate(Interaction):
             self.set_up(self.interactions)
     
     def get_params(self):
-        return [interaction.get_params() for interaction in self.interactions]
+        all = [interaction.get_params() for interaction in self.interactions]
+        out = {}
+        for i in range(len(self.interactions)):
+            params = self.interactions[i].get_params()
+            for par in params:
+                out[par + str(i)] = params[par]
+        return out
     
     def get_interactions(self):
         return self.interactions
@@ -385,9 +392,20 @@ class Injection(DirectedEdge):
         else:
             return (-ligand) * 8
 
-
-
-
+class Migration(DirectedEdge):
+    def __init__(self, island1, island2, rate, frequency):
+        super().__init__(island1, island2)
+        self.rate = rate
+        self.frequency = frequency
+    
+    def calculate(self, sub1, sub2, t):
+        pop1 = sub1
+        pop2 = sub2
+        if t % self.frequency == 0:
+            for i in range(self.rate):
+                rand = len(pop1) - 1
+                pop2.append(pop1.pop(rand))
+        return pop1, pop2
 
 
 

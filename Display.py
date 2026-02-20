@@ -11,9 +11,11 @@ from PyQt5.QtCore import Qt
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
 from matplotlib.patches import RegularPolygon
+import scipy
 
 # Project imports (replace with actual paths)
 from Interaction import Hill, HillGate, Interaction
+import Entropy
 import type_info
 
 # -------------------- Slider Dialog --------------------
@@ -84,6 +86,7 @@ class NetworkDisplay(QWidget):
         self.arrow_styles = arrow_styles
         self.simulation = None
         self.scale = None
+        self.info_mode = "parameters"
 
         if hasattr(scale_or_simulation, "model") and hasattr(scale_or_simulation, "run_sim"):
             self.simulation = scale_or_simulation
@@ -211,6 +214,76 @@ class NetworkDisplay(QWidget):
             text += f'<a href="{link_id}">{key}</a>: {val}<br>'
 
         self.agent_info_box.setHtml(text)
+    
+    def show_heuristics_from_simulation(self):
+        if not self.simulation:
+            return
+
+        self.info_mode = "heuristics"
+
+        t = self.simulation.get_time()
+        y = self.simulation.get_results()
+        system = self.simulation.model.system
+
+        heuristics = self.compute_heuristics(t, y, system)
+        self.display_heuristics(heuristics)
+    
+    def compute_heuristics(self, t, y, system):
+        heuristics = {}
+
+        agents = system.get_agents()
+        interactions = system.get_interactions()
+        #ant_heur = Entropy.Ant()
+        #ant_heur
+
+        # ---- Agent heuristics ----
+        for i, agent in enumerate(agents):
+            series = y[:, i]
+            heuristics[f"Agent {agent.get_name()}"] = {
+                "mean": float(series.mean()),
+                "max": float(series.max()),
+                "final": float(series[-1]),
+                "fourier": scipy.fft.fft(series),
+                "etropy": Entropy.series_entropy(str(series))
+            }
+
+        # ---- Interaction heuristics ----
+        for inter in interactions:
+            heuristics[f"Interaction {inter.__class__.__name__}"] = {
+                "inputs": [a.get_name() for a in self._get_interaction_inputs(inter)],
+                "outputs": [a.get_name() for a in self._get_interaction_outputs(inter)],
+            }
+
+        return heuristics
+    
+    def display_heuristics(self, heuristics):
+        self.add_interaction_btn.setVisible(False)
+        self.delete_interaction_btn.setVisible(False)
+
+        html = "<b>Simulation Heuristics</b><br><br>"
+
+        for section, values in heuristics.items():
+            html += f"<u>{section}</u><br>"
+            for k, v in values.items():
+                html += f"&nbsp;&nbsp;{k}: {v}<br>"
+            html += "<br>"
+
+        html += '<a href="back_to_params">⬅ Back to parameters</a>'
+        self.agent_info_box.setHtml(html)
+    
+    def handle_param_click(self, link):
+        link_str = link.toString()
+
+        if link_str == "back_to_params":
+            self.info_mode = "parameters"
+            if self.current_target:
+                self.display_parameters(self.current_target)
+            elif self.current_selected_interaction:
+                self.display_interaction_parameters(self.current_selected_interaction)
+            else:
+                self.agent_info_box.clear()
+            return
+
 
     # -------------------- Sync edited scale to simulation --------------------
     def sync_simulation(self):
@@ -421,6 +494,8 @@ class NetworkDisplay(QWidget):
 
     # -------------------- Display agent + interactions --------------------
     def display_parameters(self, agent):
+        if self.info_mode != "parameters":
+            return
         self.add_interaction_btn.setVisible(True)
         self.current_selected_interaction = None
         self.delete_interaction_btn.setVisible(False)
@@ -711,6 +786,14 @@ class Display(QMainWindow):
         self.sim_ax.set_ylabel("value")
         self.sim_ax.legend()
         self.sim_canvas.draw()
+
+        if not hasattr(self, "heuristics_btn"):
+            self.heuristics_btn = QPushButton("📊 Show Heuristics")
+            self.heuristics_btn.clicked.connect(self.show_heuristics)
+            self.centralWidget().layout().addWidget(self.heuristics_btn)
+    
+    def show_heuristics(self):
+        self.display_widget.show_heuristics_from_simulation()
 
 
 

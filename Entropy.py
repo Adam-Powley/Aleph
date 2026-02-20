@@ -98,7 +98,7 @@ def symbol_frequency(input_series, symbol):
     return frequency
 
 
-def series_entropy(input_series):
+def symbol_entropy(input_series):
     """
     Compute the entropy of a given sequence of symbols.
 
@@ -219,9 +219,11 @@ def topo(seq, max_length =5):
     plt.show()
     return log_counts[-1]
         
-    
-    
-    
+def series_entropy(series, decimals = 0):
+    p = np.unique(np.round(series, decimals=decimals), return_counts=True)[1] / series.size
+    entr = (-p*np.log(p)).sum()
+    return entr
+
     
     
     
